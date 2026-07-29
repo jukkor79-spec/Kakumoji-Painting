@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kakumoji Painting</title>
+  <style>
+    :root {
+      --bg-color: #f4f4f7;
+      --card-bg: #ffffff;
+      --primary: #3b82f6;
+      --text: #1f2937;
+      --border-color: #d1d5db;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      min-height: 100vh;
+    }
+
+    h1 {
+      margin-bottom: 20px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .container {
+      background: var(--card-bg);
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    /* Controls */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border: 2px solid #e5e7eb;
+      background: white;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn:hover {
+      background: #f9fafb;
+    }
+
+    .btn.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+      color: var(--primary);
+    }
+
+    .color-picker-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    input[type="color"]::-webkit-color-swatch {
+      border: 2px solid #e5e7eb;
+      border-radius: 50%;
+    }
+
+    /* Compound Grid (13x13 Matrix) */
+    .grid-container {
+      display: grid;
+      /* Alternating main cells (40px) and thin borders (8px) */
+      grid-template-columns: 40px 8px 40px 8px 40px 8px 40px 8px 40px 8px 40px 8px 40px;
+      grid-template-rows: 40px 8px 40px 8px 40px 8px 40px 8px 40px 8px 40px 8px 40px;
+      background-color: transparent;
+      padding: 10px;
+      touch-action: none;
+    }
+
+    .cell {
+      background-color: #ffffff;
+      border: 1px solid var(--border-color);
+      cursor: pointer;
+    }
+
+    .cell:hover {
+      opacity: 0.85;
+    }
+
+    /* Actions */
+    .actions {
+      display: flex;
+      gap: 12px;
+    }
+
+    .btn-export {
+      background: var(--primary);
+      color: white;
+      border: none;
+    }
+
+    .btn-export:hover {
+      background: #2563eb;
+    }
+
+    .btn-clear {
+      border-color: #fca5a5;
+      color: #dc2626;
+    }
+
+    .btn-clear:hover {
+      background: #fef2f2;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Kakumoji Painting</h1>
+
+  <div class="container">
+    <div class="toolbar">
+      <button id="paintBtn" class="btn active">Paint</button>
+      <button id="eraseBtn" class="btn">Erase</button>
+      
+      <div class="color-picker-wrapper">
+        <label for="colorPicker">Color:</label>
+        <input type="color" id="colorPicker" value="#000000">
+      </div>
+    </div>
+
+    <!-- 13x13 Grid created dynamically -->
+    <div id="grid" class="grid-container"></div>
+
+    <div class="actions">
+      <button id="clearBtn" class="btn btn-clear">Clear All</button>
+      <button id="exportPng" class="btn btn-export">Export PNG</button>
+      <button id="exportJpg" class="btn btn-export">Export JPG</button>
+    </div>
+  </div>
+
+  <script>
+    const GRID_SIZE = 13;
+    const gridElement = document.getElementById('grid');
+    const colorPicker = document.getElementById('colorPicker');
+    const paintBtn = document.getElementById('paintBtn');
+    const eraseBtn = document.getElementById('eraseBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const exportPngBtn = document.getElementById('exportPng');
+    const exportJpgBtn = document.getElementById('exportJpg');
+
+    let mode = 'paint'; // 'paint' or 'erase'
+    let isMouseDown = false;
+
+    // Track color state of all cells: 13x13 matrix storing hex string or null
+    const cellColors = Array(GRID_SIZE).fill(null).map(() => Array(GRID_SIZE).fill(null));
+
+    // Initialize 13x13 Grid Elements
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const cell = document.createElement('div');
+        cell.classList.add('cell');
+        cell.dataset.row = r;
+        cell.dataset.col = c;
+
+        // Event listeners for painting
+        cell.addEventListener('mousedown', (e) => {
+          isMouseDown = true;
+          applyColor(r, c, cell);
+        });
+
+        cell.addEventListener('mouseenter', () => {
+          if (isMouseDown) {
+            applyColor(r, c, cell);
+          }
+        });
+
+        gridElement.appendChild(cell);
+      }
+    }
+
+    // Global pointer release listener
+    window.addEventListener('mouseup', () => isMouseDown = false);
+
+    // Touch support for mobile devices
+    gridElement.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const touch = e.touches[0];
+      const target = document.elementFromPoint(touch.clientX, touch.clientY);
+      if (target && target.classList.contains('cell')) {
+        const r = parseInt(target.dataset.row);
+        const c = parseInt(target.dataset.col);
+        applyColor(r, c, target);
+      }
+    }, { passive: false });
+
+    function applyColor(row, col, element) {
+      if (mode === 'paint') {
+        const color = colorPicker.value;
+        cellColors[row][col] = color;
+        element.style.backgroundColor = color;
+      } else {
+        cellColors[row][col] = null;
+        element.style.backgroundColor = '#ffffff';
+      }
+    }
+
+    // Mode Toggle Logic
+    paintBtn.addEventListener('click', () => {
+      mode = 'paint';
+      paintBtn.classList.add('active');
+      eraseBtn.classList.remove('active');
+    });
+
+    eraseBtn.addEventListener('click', () => {
+      mode = 'erase';
+      eraseBtn.classList.add('active');
+      paintBtn.classList.remove('active');
+    });
+
+    clearBtn.addEventListener('click', () => {
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          cellColors[r][c] = null;
+        }
+      }
+      document.querySelectorAll('.cell').forEach(cell => {
+        cell.style.backgroundColor = '#ffffff';
+      });
+    });
+
+    // Export Functionality (Renders painted cells onto canvas without outlines)
+    function exportImage(format) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      const MAIN_CELL_SIZE = 40;
+      const THIN_LINE_SIZE = 8;
+
+      // Calculate total pixel dimensions based on the 13x13 layout
+      // 7 main cells (40px) + 6 thin cells (8px) = 328px total
+      let totalWidth = 0;
+      for (let c = 0; c < GRID_SIZE; c++) {
+        totalWidth += (c % 2 === 0) ? MAIN_CELL_SIZE : THIN_LINE_SIZE;
+      }
+
+      canvas.width = totalWidth;
+      canvas.height = totalWidth;
+
+      // Fill background for JPG exports (since JPG doesn't support transparency)
+      if (format === 'jpg') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      // Draw only the painted cells (no grid borders or unpainted canvas)
+      let currentY = 0;
+      for (let r = 0; r < GRID_SIZE; r++) {
+        const rowHeight = (r % 2 === 0) ? MAIN_CELL_SIZE : THIN_LINE_SIZE;
+        let currentX = 0;
+
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const colWidth = (c % 2 === 0) ? MAIN_CELL_SIZE : THIN_LINE_SIZE;
+          const color = cellColors[r][c];
+
+          if (color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(currentX, currentY, colWidth, rowHeight);
+          }
+
+          currentX += colWidth;
+        }
+        currentY += rowHeight;
+      }
+
+      // Trigger File Download
+      const link = document.createElement('a');
+      link.download = `kakumoji-painting.${format}`;
+      link.href = canvas.toDataURL(format === 'png' ? 'image/png' : 'image/jpeg');
+      link.click();
+    }
+
+    exportPngBtn.addEventListener('click', () => exportImage('png'));
+    exportJpgBtn.addEventListener('click', () => exportImage('jpg'));
+  </script>
+</body>
+</html>
